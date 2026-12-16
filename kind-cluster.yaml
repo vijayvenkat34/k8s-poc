@@ -1,0 +1,8 @@
+# Optional: create a fresh cluster with  kind create cluster --config kind-cluster.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: k8s-poc
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

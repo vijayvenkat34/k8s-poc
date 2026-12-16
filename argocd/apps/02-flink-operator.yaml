@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: flink-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # The Apache release directory doubles as a Helm repo
+    repoURL: https://downloads.apache.org/flink/flink-kubernetes-operator-1.15.0/
+    chart: flink-kubernetes-operator
+    targetRevision: 1.15.0
+    helm:
+      releaseName: flink-kubernetes-operator
+      valuesObject:
+        webhook:
+          create: true          # needs cert-manager (wave 0)
+        # Operator watches its own namespace ("flink") and creates the
+        # "flink" ServiceAccount + RBAC there for the job pods.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flink
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true    # FlinkDeployment CRD is large
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
