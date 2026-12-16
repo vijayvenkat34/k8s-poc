@@ -10,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/CHANGE-ME/git.git   # <-- your repo
+    repoURL: https://github.com/vijayvenkat34/k8s-poc.git
     targetRevision: main
     path: flink-jobs
   destination:
