@@ -19,5 +19,5 @@ spec:
       cpu: 0.5
   job:
     jarURI: local:///opt/flink/examples/streaming/StateMachineExample.jar
-    parallelism: 2
+    parallelism: 1
     upgradeMode: stateless

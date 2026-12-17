@@ -1,0 +1,79 @@
+# Custom Pod health check for Argo CD.
+# Flink native-K8s TaskManager pods use restartPolicy: Never, which Argo CD's
+# built-in check treats as run-to-completion (Running = Progressing forever).
+# This override marks a Running + Ready TaskManager pod as Healthy and
+# reproduces the default behaviour for every other pod.
+# Apply: kubectl -n argocd patch configmap argocd-cm --type merge --patch-file bootstrap/argocd-cm-pod-health.yaml
+data:
+  resource.customizations.health.Pod: |
+    local hs = {}
+
+    local function isFlinkTaskManager()
+      local l = obj.metadata.labels
+      return l ~= nil and l["type"] == "flink-native-kubernetes" and l["component"] == "taskmanager"
+    end
+
+    if obj.metadata.deletionTimestamp ~= nil then
+      hs.status = "Progressing"
+      hs.message = "Pod is terminating"
+      return hs
+    end
+
+    local status = obj.status or {}
+    local phase = status.phase or ""
+
+    -- Container-level errors -> Degraded
+    local badReasons = {
+      CrashLoopBackOff = true, ImagePullBackOff = true, ErrImagePull = true,
+      CreateContainerConfigError = true, CreateContainerError = true, InvalidImageName = true
+    }
+    local lists = { status.initContainerStatuses or {}, status.containerStatuses or {} }
+    for _, list in ipairs(lists) do
+      for _, s in ipairs(list) do
+        if s.state ~= nil and s.state.waiting ~= nil and badReasons[s.state.waiting.reason] then
+          hs.status = "Degraded"
+          hs.message = s.name .. ": " .. s.state.waiting.reason .. " " .. (s.state.waiting.message or "")
+          return hs
+        end
+      end
+    end
+
+    if phase == "Succeeded" then
+      hs.status = "Healthy"
+      hs.message = status.message or "Pod completed"
+      return hs
+    end
+
+    if phase == "Failed" then
+      hs.status = "Degraded"
+      hs.message = status.message or status.reason or "Pod failed"
+      return hs
+    end
+
+    if phase == "Running" then
+      local policy = (obj.spec and obj.spec.restartPolicy) or "Always"
+      if policy == "Always" or isFlinkTaskManager() then
+        for _, c in ipairs(status.conditions or {}) do
+          if c.type == "Ready" and c.status == "True" then
+            hs.status = "Healthy"
+            hs.message = "Pod is running and ready"
+            return hs
+          end
+        end
+        hs.status = "Progressing"
+        hs.message = "Waiting for pod to become ready"
+        return hs
+      end
+      -- Default Argo CD behaviour for other run-to-completion pods
+      hs.status = "Progressing"
+      hs.message = "Pod is running"
+      return hs
+    end
+
+    hs.status = "Progressing"
+    if phase ~= "" then
+      hs.message = "Pod is " .. phase
+    else
+      hs.message = "Pod is pending"
+    end
+    return hs
