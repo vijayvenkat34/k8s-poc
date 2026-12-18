@@ -14,7 +14,7 @@ spec:
       memory: "1024m"
       cpu: 0.5
   taskManager:
-    replicas: 1	
+    replicas: 2	
     resource:
       memory: "1024m"
       cpu: 0.5
